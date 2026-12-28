@@ -223,9 +223,10 @@ footer code { font-size: .9em; }
 </section>
 <section id="agent">
 <h2>Two ways to work with your agent</h2>
-<p class="lede">The agent is a Claude Code session you already run. grafli
-never starts one: at your desk the session edits the file, in a meeting you
-connect it to the board.</p>
+<p class="lede">The desktop app can start an agent you have installed, such as
+Gemini CLI or Claude: pick it with <b>Agent ▸ Choose the agent…</b>, and ask with <b>Agent ▸ Agent line…</b>. Or work with a Claude Code session you already
+run: at your desk the session edits the file, in a meeting you connect it to
+the board.</p>
 <div class="ways">
 <article class="way desk">
 <p class="eyebrow">At your desk</p>
@@ -447,15 +448,19 @@ Prefer single keys and modes? Help ▸ Control scheme switches to the
 </article>
 <article class="card" id="k-std-agent">
 <h3>Your agent</h3>
-<p class="blurb">A Claude Code session you run: the agent line hosts the board, /mcp__grafli__connect in the session connects it; right-click asks about what is under the pointer</p>
+<p class="blurb">An installed agent the app starts, or a Claude Code session you run. Right-click asks about what is under the pointer. To ask from the agent's own command line, add grafli agent to it as an MCP server</p>
 <div class="rows">
+<div class="row"><div class="k"><span class="gest">Agent ▸ Choose the agent</span></div><div class="d">Pick the agent to start: Gemini CLI, Claude</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>L</kbd></span></div><div class="d">Agent line: a grafli line is applied, plain language goes to the agent</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd class="glyph">↑</kbd></span><span class="or">/</span><span class="seq"><kbd class="glyph">↓</kbd></span></div><div class="d">On the agent line: the lines sent before</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd>Ctrl</kbd><span class="plus">+</span><kbd class="glyph">⇧</kbd><span class="plus">+</span><kbd>L</kbd></span></div><div class="d">Ask the agent about the selection</div></div>
+<div class="row"><div class="k"><span class="gest">Agent ▸ Cancel the request</span></div><div class="d">Cancel what it works on</div></div>
+<div class="row"><div class="k"><span class="gest">Agent ▸ Allow what it asks, once</span></div><div class="d">It asks before anything but work on the board; the question has the button too</div></div>
+<div class="row"><div class="k"><span class="gest">Agent ▸ Don't allow what it asks</span></div><div class="d">Refuse it; the agent goes on without</div></div>
 <div class="row"><div class="k"><span class="gest">Agent ▸ Take the proposal</span></div><div class="d">Take the agent's proposal, while one waits; right-click has it too</div></div>
 <div class="row"><div class="k"><span class="gest">Agent ▸ Drop the proposal</span></div><div class="d">Drop it; the board stays as it was</div></div>
 <div class="row"><div class="k"><span class="gest">Agent ▸ Undo the agent's edit</span></div><div class="d">Its last edit; yours stay</div></div>
-<div class="row"><div class="k"><span class="gest">✦ in the status bar</span></div><div class="d">Its menu hosts the board and copies the links guests open in a browser tab</div></div>
+<div class="row"><div class="k"><span class="gest">✦ in the status bar</span></div><div class="d">Names the agent; its menu picks or stops one, hosts the board and copies the links guests open in a browser tab</div></div>
 </div>
 </article>
 </div>

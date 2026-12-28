@@ -1662,8 +1662,10 @@ def test_the_status_bar_chip_hosts_the_board_from_its_menu(std):
     win, _view = std
     menu = win._agent.chip.menu()
     menu.aboutToShow.emit()
-    assert [a.text() for a in menu.actions()] == [
-        "Host this board for an agent and guests"]
+    # The agents the app can start (#357), then the hosting.
+    assert [a.text().removesuffix(" (not installed)")
+            for a in menu.actions() if a.text()] == [
+        "Gemini CLI", "Claude", "Host this board for an agent and guests"]
 
 
 BEHAVIOUR_TESTS["text:agent_history"] = \

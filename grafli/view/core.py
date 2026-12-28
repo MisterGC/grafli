@@ -553,7 +553,8 @@ class GrafliView(StandardMixin, CommandsMixin, OverlayFilesMixin,
     def _handle_agent_key(self, event, no_mod: bool, shift_only: bool) -> bool:
         """The board's agent's keys, as the tab has them: ``:`` the command
         line, Shift+A ask about the selection, Shift+U undo the agent's last
-        edit; while its proposal waits, Enter takes it and x drops it."""
+        edit, Shift+X cancel its request; Ctrl+Enter allows
+        what it asked (Shift+Esc, handled before, refuses); while its proposal waits, Enter takes it and x drops it."""
         window = self.window()
         if not hasattr(window, "open_agent_line"):
             return False
@@ -571,6 +572,13 @@ class GrafliView(StandardMixin, CommandsMixin, OverlayFilesMixin,
         if shift_only and key == Qt.Key.Key_U:
             window.undo_agent_edit()
             return True
+        if shift_only and key == Qt.Key.Key_X:
+            window.cancel_agent_request()
+            return True
+        if (mods & _CTRL_MOD and key in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+                and window.has_agent_question()):
+            window.allow_agent_question()
+            return True
         if (no_mod and window.has_agent_proposal()
                 and self._mode == Mode.SELECT
                 and not self._box_mode and not self._arrow_mode):
@@ -581,6 +589,15 @@ class GrafliView(StandardMixin, CommandsMixin, OverlayFilesMixin,
                 window.drop_agent_proposal()
                 return True
         return False
+
+    def _refuse_agent(self, event) -> bool:
+        """``Shift+Esc``: do not allow what the board's agent asked."""
+        window = self.window()
+        if not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+                and window.has_agent_question()):
+            return False
+        window.refuse_agent_question()
+        return True
 
     def _draw_agent(self, painter: QPainter):
         """The board's agent: its marks and proposal, its working line."""
@@ -1270,6 +1287,11 @@ class GrafliView(StandardMixin, CommandsMixin, OverlayFilesMixin,
             if self._close_doc_peek():
                 event.accept()
                 return
+            window = self.window()
+            if hasattr(window, "close_agent_words") and (
+                    self._refuse_agent(event) or window.close_agent_words()):
+                event.accept()
+                return
             if self._search_filter_active:
                 self._clear_search_filter()
                 event.accept()
@@ -1481,6 +1503,11 @@ class GrafliView(StandardMixin, CommandsMixin, OverlayFilesMixin,
                 window = self.window()
                 if hasattr(window, "_go_up"):
                     window._go_up()
+            elif event.key() == Qt.Key.Key_A and no_mod:
+                self._record_shortcut("ga → choose the agent")
+                window = self.window()
+                if hasattr(window, "choose_agent"):
+                    window.choose_agent()
             event.accept()
             return
 

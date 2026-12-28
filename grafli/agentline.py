@@ -1,11 +1,13 @@
 """The board's agent in the desktop app, as a present link's tab has it.
 
 The app hosts what ``grafli serve`` hosts (``grafli.serve.host``) once the
-agent is first needed — the ``:`` line opens, an element is asked about, or
-"Host this board" in the agent's menu in the status bar — so a Claude Code
-session connects with ``/mcp__grafli__connect`` and guest tabs open the
-board's links without ``grafli serve`` started by hand. The app is the
-presenter of its board:
+agent is first needed — the ``:`` line opens, an element is asked about, an
+agent is picked, or "Host this board" in the agent's menu in the status bar —
+so guest tabs open the board's links without ``grafli serve`` started by
+hand. The agent is one of the installed ones the app starts itself
+(``grafli.serve.launch``), picked in that menu, or a Claude Code session that
+connects with ``/mcp__grafli__connect``. The app is the presenter of its
+board:
 
 * ``:`` opens the command line: a grafli line (``@ box cache "Cache"``) is
   applied to the board, with the app's own undo; plain language goes to the
@@ -14,6 +16,9 @@ presenter of its board:
 * while a request is open, a line at the top says what the agent works on;
 * the elements the agent's edit touched glow in its purple, with its name,
   for a few seconds; ``Shift+U`` takes that edit back, and only that;
+* an agent the app started works until its turn ends and can be cancelled;
+  what it asks before it does anything but work the board, and an answer it
+  gives in words, stand in the ``AgentPanel`` at the top;
 * a change of more than five elements waits as its proposal: a banner and
   dashed outlines, ``Enter`` takes it, ``x`` drops it.
 
@@ -27,11 +32,13 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, Qt,
+                            QTimer, Signal)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QGuiApplication,
                            QPainter, QPen)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu,
-                               QToolButton)
+                               QPlainTextEdit, QPushButton, QToolButton,
+                               QVBoxLayout)
 
 from grafli import controls, theme
 from grafli.constants import FONT_FAMILY
@@ -46,6 +53,19 @@ ASK_LABEL_CHARS = 40
 
 CONNECT_HINT = "in your Claude Code session: /mcp__grafli__connect"
 
+# The agent picked last, kept beside the control scheme.
+SETTINGS_KEY = "agent/last"
+
+
+def saved_agent() -> str:
+    return controls._settings().value(SETTINGS_KEY, "", type=str)
+
+
+def save_agent(kind_id: str) -> None:
+    settings = controls._settings()
+    settings.setValue(SETTINGS_KEY, kind_id)
+    settings.sync()
+
 
 def agent_keys() -> dict[str, str]:
     """What the hints call the agent's commands in the active control
@@ -54,7 +74,9 @@ def agent_keys() -> dict[str, str]:
         return {"line": ":", "ask": "Shift+A",
                 "undoes": "Shift+U undoes it", "tag": "Shift+U undo",
                 "settles": "Enter takes it, x drops it",
-                "settle": "Enter take · x drop"}
+                "settle": "Enter take · x drop",
+                "pick": "g a", "cancel": "Shift+X cancels",
+                "allow": "Ctrl+Enter", "refuse": "Shift+Esc"}
     from PySide6.QtGui import QKeySequence
     from grafli.standard_ui import ACTIONS
 
@@ -65,7 +87,9 @@ def agent_keys() -> dict[str, str]:
             "undoes": "Agent ▸ Undo the agent's edit takes it back",
             "tag": "Agent ▸ Undo",
             "settles": "the Agent menu or a right-click takes or drops it",
-            "settle": "right-click: take · drop"}
+            "settle": "right-click: take · drop",
+            "pick": "Agent ▸ Choose the agent",
+            "cancel": "Agent ▸ Cancel the request", "allow": "", "refuse": ""}
 
 
 def agent_color() -> QColor:
@@ -264,10 +288,125 @@ class CommandLine(QFrame):
         return super().eventFilter(obj, event)
 
 
+class AgentPanel(QFrame):
+    """What an agent the app started says to the user, at the top of the
+    canvas: a question it waits on, with "Allow once" and "Don't allow", or
+    an answer in words, with "Close".
+
+    It takes no focus, so a key typed on the canvas never answers it by
+    accident; the text is shown as plain text, all of it."""
+
+    allowed = Signal(int, bool)
+    closed = Signal()
+
+    def __init__(self, viewport):
+        super().__init__(viewport)
+        self.setObjectName("agentpanel")
+        self.question: int | None = None
+        self.head = QLabel("", self)
+        self.head.setTextFormat(Qt.TextFormat.PlainText)
+        self.head.setWordWrap(True)
+        self.detail = QPlainTextEdit(self)
+        self.detail.setReadOnly(True)
+        self.detail.setFrameShape(QFrame.Shape.NoFrame)
+        self.allow = QPushButton("Allow once", self)
+        self.refuse = QPushButton("Don't allow", self)
+        self.close_button = QPushButton("Close", self)
+        for w in (self.detail, self.allow, self.refuse, self.close_button):
+            w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.allow.clicked.connect(lambda: self.answer(True))
+        self.refuse.clicked.connect(lambda: self.answer(False))
+        self.close_button.clicked.connect(self.dismiss)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        for w in (self.refuse, self.allow, self.close_button):
+            buttons.addWidget(w)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.addWidget(self.head)
+        layout.addWidget(self.detail)
+        layout.addLayout(buttons)
+        viewport.installEventFilter(self)
+        self.apply_theme()
+        self.hide()
+
+    def apply_theme(self):
+        bg = QColor(theme.OVERLAY_BG).name()
+        ink = theme.overlay_ink(0.92).name()
+        self.setStyleSheet(
+            f"#agentpanel {{ background: {bg}; border: 2px solid "
+            f"{AGENT_COLOR}; border-radius: 8px; }}"
+            f" QLabel, QPlainTextEdit {{ color: {ink}; background: "
+            f"transparent; font-family: '{FONT_FAMILY}'; font-size: 13px; }}"
+            f" QPushButton {{ color: {ink}; background: transparent; border: "
+            f"1px solid {AGENT_COLOR}; border-radius: 4px; padding: 3px 12px;"
+            f" }} QPushButton:hover {{ background: {AGENT_COLOR}; "
+            "color: #ffffff; }")
+
+    def show_question(self, q: dict):
+        self.question = q["id"]
+        keys = agent_keys()
+        self.allow.setText("Allow once" + (f"  {keys['allow']}"
+                                           if keys["allow"] else ""))
+        self.refuse.setText("Don't allow" + (f"  {keys['refuse']}"
+                                             if keys["refuse"] else ""))
+        self._show(f"✦ {q['by']} asks to {q['title']}", q["detail"], True)
+
+    def show_words(self, by: str, text: str):
+        self.question = None
+        self._show(f"✦ {by}:", text, False)
+
+    def _show(self, head: str, text: str, asks: bool):
+        self.head.setText(head)
+        self.detail.setPlainText(text)
+        self.allow.setVisible(asks)
+        self.refuse.setVisible(asks)
+        self.close_button.setVisible(not asks)
+        self._place()
+        self.show()
+        self.raise_()
+
+    def answer(self, allow: bool):
+        if self.question is not None:
+            asked, self.question = self.question, None
+            self.hide()
+            self.allowed.emit(asked, allow)
+
+    def dismiss(self):
+        """Close an answer in words; a question stays until answered."""
+        if self.question is None and not self.isHidden():
+            self.hide()
+            self.closed.emit()
+
+    def drop_question(self):
+        if self.question is not None:
+            self.question = None
+            self.hide()
+
+    def _place(self):
+        vp = self.parentWidget()
+        w = max(min(vp.width() - 48, 640), 200)
+        lines = self.detail.document().blockCount()
+        lines += len(self.detail.toPlainText()) // 80
+        line = self.detail.fontMetrics().lineSpacing()
+        self.detail.setFixedHeight(min(max(lines, 1) * line + 14,
+                                       max(vp.height() // 3, 60)))
+        self.setFixedWidth(w)
+        self.adjustSize()
+        # Below the working line, which stays readable.
+        self.move((vp.width() - w) // 2, 48)
+
+    def eventFilter(self, obj, event):
+        if obj is self.parentWidget() and event.type() == QEvent.Type.Resize \
+                and self.isVisible():
+            self._place()
+        return super().eventFilter(obj, event)
+
+
 class AgentChip(QToolButton):
-    """The agent in the status bar: its name in purple, "gone" when its
-    session dropped, else that none is connected. Its menu hosts the board
-    and copies the links guests open."""
+    """The agent in the status bar: its name in purple, "gone" when it
+    dropped, else that none is connected. Its menu starts an installed agent,
+    hosts the board and copies the links guests open."""
 
     def __init__(self, link: "AgentLink"):
         super().__init__()
@@ -283,19 +422,22 @@ class AgentChip(QToolButton):
 
     def refresh(self):
         seat, host = self._link.seat, self._link.host
-        if seat is not None and seat.get("present"):
+        if self._link.starting is not None:
+            text = f"✦ {self._link.starting} · starting"
+            color, tip = AGENT_COLOR, f"{self._link.starting} is starting"
+        elif seat is not None and seat.get("present"):
             text, color = f"✦ {seat['name']}", AGENT_COLOR
             keys = agent_keys()
             tip = f"{seat['name']} is connected: {keys['line']} asks it, " \
                   f"{keys['ask']} on the selection"
         elif seat is not None:
             text, color = f"✦ {seat['name']} · gone", theme.STATUS_DIM.name()
-            tip = f"{seat['name']}'s session dropped; {CONNECT_HINT} again"
+            tip = f"{seat['name']} is gone; {self._link.how_to_connect()}"
         else:
             text, color = "✦ no agent connected", theme.STATUS_DIM.name()
-            tip = (CONNECT_HINT[0].upper() + CONNECT_HINT[1:] if host
-                   else f"Press {agent_keys()['line']} to host this board, "
-                        "then " + CONNECT_HINT)
+            tip = (_capital(self._link.how_to_connect()) if host
+                   else f"{_capital(self._link.how_to_connect())} (press "
+                        f"{agent_keys()['line']} to host this board first)")
         if host is not None and self._link.board is None:
             tip += f" · this board is not in {host.root}, the folder hosted"
         self.setText(text)
@@ -307,6 +449,8 @@ class AgentChip(QToolButton):
         menu = self.menu()
         menu.clear()
         link = self._link
+        self._add_agents(menu)
+        menu.addSeparator()
         if link.host is None:
             menu.addAction("Host this board for an agent and guests",
                            link.host_from_menu)
@@ -321,6 +465,31 @@ class AgentChip(QToolButton):
             menu.addSeparator()
         menu.addAction("Stop hosting (the agent and guests leave)",
                        link.stop)
+
+    def _add_agents(self, menu: QMenu):
+        """An item per agent the app can start; one that is not installed
+        says what is missing when it is picked."""
+        from grafli.serve import launch
+        link = self._link
+        for k in launch.AGENTS:
+            here = launch.find(k) is not None
+            act = menu.addAction(
+                k.title if here else f"{k.title} (not installed)",
+                lambda kind_id=k.id: link.pick(kind_id))
+            act.setObjectName(f"agent:{k.id}")
+            act.setCheckable(True)
+            act.setChecked(link.running == k.id)
+        if link.running is not None:
+            title = launch.kind(link.running).title
+            if link.work is not None:
+                menu.addAction("Cancel the request", link.cancel)
+            menu.addAction(f"Stop {title}", link.stop_agent)
+
+    def open_menu(self):
+        """The menu, opened from a key or the menu bar."""
+        self._fill_menu()
+        self.menu().popup(self.mapToGlobal(QPoint(
+            0, -self.menu().sizeHint().height())))
 
 
 class AgentLink(QObject):
@@ -345,6 +514,15 @@ class AgentLink(QObject):
         self.work: dict | None = None
         self.proposal: dict | None = None
         self.mark: dict | None = None
+        # The agent the app started: its id, its name while it starts, and
+        # what was asked meanwhile.
+        self.running: str | None = None
+        self.starting: str | None = None
+        self._waiting: list[tuple[str, object]] = []
+        self._attempt = 0
+        # Off once a start failed or the user stopped it: the agent picked
+        # last then waits to be picked again.
+        self._start_last = True
         self._mark_timer = QTimer(self)
         self._mark_timer.setSingleShot(True)
         self._mark_timer.setInterval(MARK_MS)
@@ -362,6 +540,8 @@ class AgentLink(QObject):
         self.line = CommandLine(view.viewport(), self.route)
         self.line.submitted.connect(self._on_submitted)
         self.line.closed.connect(lambda: view.setFocus())
+        self.panel = AgentPanel(view.viewport())
+        self.panel.allowed.connect(self._on_answer)
         self.chip = AgentChip(self)
         self.changed.connect(self.chip.refresh)
 
@@ -415,6 +595,132 @@ class AgentLink(QObject):
         else:
             self.toast(f"Hosting {self.host.root.name}/ · {CONNECT_HINT}")
 
+    # ── The agent the app starts ──
+
+    @staticmethod
+    def how_to_connect() -> str:
+        return (f"pick one with {agent_keys()['pick']}, or {CONNECT_HINT}")
+
+    def choose(self):
+        """Open the agent's menu, where one is picked."""
+        self.chip.open_menu()
+
+    def pick(self, kind_id: str):
+        """Start the installed agent *kind_id*, or say what is missing."""
+        from grafli.serve import launch
+        k = launch.kind(kind_id)
+        if self.running == kind_id:
+            self.toast(f"{k.title} is running already")
+            return
+        if launch.find(k) is None:
+            self.toast(k.missing(), "error")
+            return
+        why = self.ensure_hosted() or launch.missing_package()
+        if why:
+            self.toast(_capital(why), "error")
+            return
+        save_agent(kind_id)
+        self._start_last = True
+        self.running, self.starting = kind_id, k.title
+        self.panel.drop_question()
+        self.toast(f"Starting {k.title}")
+        self.changed.emit()
+        self._attempt += 1
+        attempt = self._attempt
+        self._when(self.host.start_agent(kind_id),
+                   lambda answer: self._started(attempt, answer))
+
+    def _started(self, attempt: int, answer: dict):
+        if self._attempt != attempt or self.starting is None:
+            # Stopped, or picked again, meanwhile.
+            return
+        self.starting = None
+        waiting, self._waiting = self._waiting, []
+        if answer.get("t") != "ack":
+            self.running, self._start_last = None, False
+            self.toast(_capital(answer.get("message", "it did not start"))
+                       + (" · nothing was sent" if waiting else ""), "error")
+        else:
+            self.toast(f"{answer['agent']} is ready: {agent_keys()['line']} "
+                       f"asks it, {agent_keys()['ask']} on the selection")
+            for text, about in waiting:
+                self.ask(text, about)
+        self.changed.emit()
+        if self.line.isVisible():
+            self.line.update_route()
+
+    def _start_last_picked(self):
+        """Start the agent picked last when nobody holds the seat."""
+        from grafli.serve import launch
+        if (self.host is None or not self._start_last
+                or self.running is not None
+                or (self.seat is not None and self.seat.get("present"))):
+            return
+        k = launch.kind(saved_agent())
+        if k is not None and launch.find(k) is not None:
+            self.pick(k.id)
+
+    def stop_agent(self):
+        """End the agent the app started; the board stays hosted."""
+        if self.running is None or self.host is None:
+            return
+        self._forget_agent()
+        self._start_last = False
+        self._when(self.host.stop_agent(),
+                   lambda _answer: self.toast("Stopped the agent"))
+        self.changed.emit()
+
+    def _forget_agent(self):
+        self.running = self.starting = None
+        self._waiting = []
+        self.panel.drop_question()
+
+    def cancel(self):
+        """Cancel the request the started agent works on."""
+        if self.running is None or self.host is None or self.work is None:
+            self.toast("The app's agent works on nothing", "info")
+            return
+
+        def done(answer):
+            self.toast("Cancelling the request" if answer.get("t") == "ack"
+                       else _capital(answer.get("message", "")))
+        self._when(self.host.cancel(), done)
+
+    def _on_answer(self, question: int, allow: bool):
+        if self.host is None:
+            return
+
+        def done(answer):
+            if answer.get("t") != "ack":
+                self.toast(_capital(answer.get("message", "")), "warn")
+        self._when(self.host.answer(question, allow), done)
+
+    def _on_launch(self, msg: dict):
+        """The started agent ended."""
+        if self.starting is not None or self.running is None:
+            # Its start answers for itself; or the user stopped it.
+            return
+        self._forget_agent()
+        self._start_last = False
+        if msg.get("why"):
+            self.toast(_capital(msg["why"]), "error")
+        self.changed.emit()
+
+    def _on_turn(self, msg: dict):
+        """The started agent finished a request."""
+        by = msg["by"]
+        if msg.get("cancelled"):
+            self.toast("Cancelled the request" + (
+                f"; what {by} changed before stays, "
+                f"{agent_keys()['undoes']}" if msg.get("edits") else ""))
+        elif msg.get("why"):
+            self.toast(_capital(msg["why"]), "error")
+        elif not msg.get("edits"):
+            self.panel.show_words(by, msg.get("text") or (
+                "finished without an edit or an answer"
+                + ("" if msg.get("stop") in (None, "end_turn")
+                   else f" ({msg['stop']})")))
+
     def follow(self, path: Path | None):
         """The app shows board *path* now: present that one."""
         if self.host is None:
@@ -435,6 +741,8 @@ class AgentLink(QObject):
         if host is not None:
             host.stop()
         self._collector.stop()
+        self._forget_agent()
+        self.panel.dismiss()
         self.board = self.seat = self.work = self.proposal = self.mark = None
         self.changed.emit()
         if not quiet:
@@ -453,6 +761,8 @@ class AgentLink(QObject):
             plain = ("none", "plain language: not hosted")
         elif self.board is None:
             plain = ("none", "plain language: this board is not hosted")
+        elif self.starting is not None:
+            plain = ("agent", f"plain language → {self.starting}, starting")
         elif self.seat is None:
             plain = ("none", "plain language: no agent connected")
         elif not self.seat.get("present"):
@@ -471,6 +781,8 @@ class AgentLink(QObject):
 
     def open_line(self):
         why = self.ensure_hosted()
+        if not why:
+            self._start_last_picked()
         self.line.open()
         if why:
             self.toast(_capital(why), "warn")
@@ -484,23 +796,26 @@ class AgentLink(QObject):
         if why:
             self.toast(_capital(why), "warn")
             return
+        self._start_last_picked()
         away = self._not_here()
         if away:
             self.toast(away, "warn")
             return
         el_id, label = picked
         self.line.open(about=el_id, prompt=(
-            f"✦ ask {self.seat['name']} about "
+            f"✦ ask {self.starting or self.seat['name']} about "
             f"'{_first_line(label, ASK_LABEL_CHARS)}':"))
 
     def _not_here(self) -> str | None:
         """Why nothing can be asked now, or None when the agent is here."""
+        if self.starting is not None:
+            return None
         if self.seat is None:
             return ("No agent is connected, so nothing is asked; "
-                    + CONNECT_HINT)
+                    + self.how_to_connect())
         if not self.seat.get("present"):
             return (f"{self.seat['name']} is gone, so nothing is asked; "
-                    f"{CONNECT_HINT} again")
+                    + self.how_to_connect())
         return None
 
     def _on_submitted(self, text: str, about):
@@ -515,6 +830,15 @@ class AgentLink(QObject):
         if why:
             self.toast(_capital(why), "warn")
             return
+        if self.starting is not None:
+            self._waiting.append((text, about))
+            self.toast(f"Sent once {self.starting} is ready")
+            return
+        if self.seat is None:
+            self.toast("No agent is connected, so nothing was sent; "
+                       + self.how_to_connect(), "warn")
+            return
+        self.panel.dismiss()
         # What the app has not saved yet is not on the board the agent reads.
         self.window._flush_autosave()
         short = text if len(text) <= 48 else text[:47] + "…"
@@ -621,6 +945,15 @@ class AgentLink(QObject):
             self.changed.emit()
         elif kind == "proposal":
             self.seat_proposal(msg.get("proposal"))
+        elif kind == "question":
+            if msg.get("question") is None:
+                self.panel.drop_question()
+            elif self.running is not None:
+                self.panel.show_question(msg["question"])
+        elif kind == "turn":
+            self._on_turn(msg)
+        elif kind == "launch":
+            self._on_launch(msg)
         elif kind == "marked":
             # The edit is in the file already: show it now, not at the
             # watcher's next look.
@@ -731,6 +1064,8 @@ class AgentLink(QObject):
             parts.append(f"on {w.get('board')}")
         if w.get("more"):
             parts.append(f"{w['more']} more waiting")
+        if self.running is not None:
+            parts.append(agent_keys()["cancel"])
         return f"{head} {what}" + (f" · {' · '.join(parts)}" if parts else "")
 
     def paint(self, painter: QPainter):
@@ -853,4 +1188,5 @@ class AgentLink(QObject):
 
     def apply_theme(self):
         self.line.apply_theme()
+        self.panel.apply_theme()
         self.chip.refresh()

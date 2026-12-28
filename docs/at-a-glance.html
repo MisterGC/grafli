@@ -225,9 +225,10 @@ it works in.</p>
 </section>
 <section id="agent">
 <h2>Two ways to work with your agent</h2>
-<p class="lede">The agent is a Claude Code session you already run. grafli
-never starts one: at your desk the session edits the file, in a meeting you
-connect it to the board.</p>
+<p class="lede">The desktop app can start an agent you have installed, such as
+Gemini CLI or Claude: pick it with <span class="seq"><kbd>g</kbd><kbd>a</kbd></span>, and ask with <span class="seq"><kbd>:</kbd></span>. Or work with a Claude Code session you already
+run: at your desk the session edits the file, in a meeting you connect it to
+the board.</p>
 <div class="ways">
 <article class="way desk">
 <p class="eyebrow">At your desk</p>
@@ -496,16 +497,21 @@ shortcuts? <b>Controls</b> in the Tools panel switches to the
 </article>
 <article class="card agent" id="k-agent">
 <h3>Your agent</h3>
-<p class="blurb">A Claude Code session you run: : hosts the board, /mcp__grafli__connect in the session connects it</p>
+<p class="blurb">An installed agent the app starts: pick it with g a. Or a Claude Code session you run, with /mcp__grafli__connect</p>
 <div class="rows">
+<div class="row"><div class="k"><span class="seq"><kbd>g</kbd><kbd>a</kbd></span></div><div class="d">Pick the agent to start: Gemini CLI, Claude</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd>:</kbd></span></div><div class="d">Command line: a grafli line is applied, plain language goes to the agent</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd class="glyph">↑</kbd></span><span class="or">/</span><span class="seq"><kbd class="glyph">↓</kbd></span></div><div class="d">On the command line: the lines sent before</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd class="glyph">⇧</kbd><span class="plus">+</span><kbd>A</kbd></span></div><div class="d">Ask the agent about the selection</div></div>
+<div class="row"><div class="k"><span class="seq"><kbd class="glyph">⇧</kbd><span class="plus">+</span><kbd>X</kbd></span></div><div class="d">Cancel the request it works on</div></div>
+<div class="row"><div class="k"><span class="seq"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Enter</kbd></span></div><div class="d">Allow what it asks, once</div></div>
+<div class="row"><div class="k"><span class="seq"><kbd class="glyph">⇧</kbd><span class="plus">+</span><kbd>Esc</kbd></span></div><div class="d">Don't allow what it asks</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd>Enter</kbd></span></div><div class="d">Take the agent's proposal, while one waits</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd>x</kbd></span></div><div class="d">Drop the agent's proposal</div></div>
 <div class="row"><div class="k"><span class="seq"><kbd class="glyph">⇧</kbd><span class="plus">+</span><kbd>U</kbd></span></div><div class="d">Undo the agent's last edit; yours stay</div></div>
-<div class="row"><div class="k"><span class="gest">/mcp__grafli__connect</span></div><div class="d">In the session: connect it; the status bar names it</div></div>
-<div class="row"><div class="k"><span class="gest">✦ in the status bar</span></div><div class="d">Its menu copies the links guests open in a browser tab</div></div>
+<div class="row"><div class="k"><span class="gest">/mcp__grafli__connect</span></div><div class="d">In a Claude Code session: connect that one instead</div></div>
+<div class="row"><div class="k"><span class="gest">grafli agent</span></div><div class="d">The board's tools as an MCP server: add it to your agent to ask from its own command line</div></div>
+<div class="row"><div class="k"><span class="gest">✦ in the status bar</span></div><div class="d">Names the agent; its menu picks or stops one and copies the links guests open in a browser tab</div></div>
 </div>
 </article>
 </div>

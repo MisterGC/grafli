@@ -1619,6 +1619,32 @@ class MainWindow(QMainWindow):
         """``Shift+U``: take back the agent's last edit, and only that."""
         self._agent.undo()
 
+    def choose_agent(self):
+        """``ga``: the agent's menu, where an installed agent is picked."""
+        self._agent.choose()
+
+    def cancel_agent_request(self):
+        """``Shift+X``: cancel the request the app's agent works on."""
+        self._agent.cancel()
+
+    def has_agent_question(self) -> bool:
+        return self._agent.panel.question is not None
+
+    def allow_agent_question(self):
+        """``Ctrl+Enter``: let the agent do what it asked, once."""
+        self._agent.panel.answer(True)
+
+    def refuse_agent_question(self):
+        """``Shift+Esc``: do not let it."""
+        self._agent.panel.answer(False)
+
+    def close_agent_words(self) -> bool:
+        """Close the agent's answer in words; False when none is shown."""
+        panel = self._agent.panel
+        shown = panel.isVisible() and panel.question is None
+        panel.dismiss()
+        return shown
+
     def has_agent_proposal(self) -> bool:
         return self._agent.proposal is not None
 

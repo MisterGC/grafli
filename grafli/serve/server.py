@@ -36,9 +36,10 @@
   it is answered with ``ack`` or ``error`` like an edit and, like presence,
   never stored. ``create_app(reveal=True)`` hides every board but its title
   from its first frame on.
-* ``WS /agent`` — the board's agent: a Claude Code session the presenter
-  runs, through its ``grafli agent`` bridge, with the run's agent key from
-  the state file (never in a link); see ``grafli.serve.agent``. One session
+* ``WS /agent`` — the board's agent: a session the presenter runs, or the
+  agent the desktop app started, through its ``grafli agent`` bridge, with
+  the run's agent key from the state file (never in a link); see
+  ``grafli.serve.agent``. One session
   holds the seat at a time; every tab sees it in ``peers`` as present or
   gone.
 
@@ -194,7 +195,7 @@ class Hub:
                         history=self.history.setdefault(path, {}),
                         reveal_state=self.reveals.setdefault(
                             path, RevealState(on_open=self.reveal)),
-                        agent=self.agent_info,
+                        agent=self.agent_for,
                         texts=self.texts.setdefault(path, OrderedDict()),
                         proposals=self.proposals,
                         tell_agent=self.tell_agent)
@@ -240,6 +241,13 @@ class Hub:
     def agent_info(self) -> dict | None:
         return self.seat.info() if self.seat else None
 
+    def agent_for(self, client: Client) -> dict | None:
+        """The agent as *client* sees it: one that takes no requests from it
+        is none to it."""
+        if self.seat is None or not self.seat.takes_from(client):
+            return None
+        return self.seat.info()
+
     def presenter_name(self) -> str:
         lead = self.lead_room.lead if self.lead_room else None
         return lead.name if lead else ""
@@ -247,7 +255,7 @@ class Hub:
     async def seat_agent(self, conn: agents.AgentConn) -> None:
         """Give *conn* the seat; a session that held it is told and let go."""
         old = self.seat.conn if self.seat else None
-        self.seat = agents.Seat(conn.name, conn)
+        self.seat = agents.Seat(conn.name, conn, only_for=conn.only_for)
         if old is not None and old is not conn:
             try:
                 await old.send({"t": "replaced", "by": conn.name})
@@ -259,6 +267,15 @@ class Hub:
         if old is not conn:
             # The new session never heard the requests sent to the old one.
             await self.drop_work()
+
+    def run_conn(self, token) -> agents.AgentConn | None:
+        """The seat of the agent the app started, for the bridge that names
+        its run *token*; None when no such agent holds it."""
+        conn = self.seat.conn if self.seat else None
+        if conn is None or not conn.run or not isinstance(token, str) \
+                or not hmac.compare_digest(conn.run.encode(), token.encode()):
+            return None
+        return conn
 
     async def unseat_agent(self, conn: agents.AgentConn) -> None:
         """*conn* went: the tabs show its agent as gone, working on
@@ -496,28 +513,41 @@ def create_app(root: Path, keys: Keys, renderer=None,
         if not (isinstance(hello, dict) and keys.is_agent(hello.get("key"))):
             await _close(ws, CLOSE_BAD_KEY, "wrong key")
             return
+        run = hello.get("run")
+        held = hub.run_conn(run)
+        if run and held is None:
+            await _close(ws, CLOSE_BAD_KEY, "that agent is not running")
+            return
         send_lock = asyncio.Lock()
 
         async def send(msg: dict) -> None:
             async with send_lock:
                 await ws.send_text(json.dumps(msg, ensure_ascii=False))
 
-        conn = agents.AgentConn(
+        conn = held or agents.AgentConn(
             send, lambda: _close(ws, 1000, "another session is the agent"),
             agents.agent_name(hello.get("name"), hub.presenter_name()))
         lead = hub.lead_room.name if hub.lead_room else None
         await send({"t": "welcome", "name": conn.name, "board": lead,
                     "boards": listed_boards(root)})
-        await hub.seat_agent(conn)
+        if held is None:
+            await hub.seat_agent(conn)
         try:
             while True:
                 msg = await ws.receive_json()
-                if isinstance(msg, dict) and hub.seat and hub.seat.conn is conn:
+                if not (hub.seat and hub.seat.conn is conn):
+                    if held is not None:
+                        break
+                    continue
+                if isinstance(msg, dict):
                     await _agent_request(hub, conn, msg, send)
         except (WebSocketDisconnect, json.JSONDecodeError, RuntimeError):
             pass
         finally:
-            await hub.unseat_agent(conn)
+            if held is None:
+                await hub.unseat_agent(conn)
+            else:
+                await _close(ws, 1000, "that agent is not running")
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -637,7 +667,7 @@ async def _ask(hub: Hub, room: Room, client: Client, msg: dict,
                                    "the board"})
             return
     seat = hub.seat
-    if seat is None:
+    if seat is None or not seat.takes_from(client):
         await send({"t": "error", "id": req_id, "message": NO_AGENT})
         return
     # Only the presenter's tabs see what the presenter asks while the
@@ -675,6 +705,10 @@ async def _agent_request(hub: Hub, conn: agents.AgentConn, msg: dict,
     if kind not in ("read", "write", "render", "undo"):
         await send({"t": "error", "id": req_id,
                     "message": f"no agent request '{kind}'"})
+        return
+    why = conn.refuses() if conn.refuses and kind in ("write", "undo") else None
+    if why:
+        await send({"t": "error", "id": req_id, "message": why})
         return
     try:
         path, name = hub.agent_board(msg.get("board"))
@@ -723,8 +757,12 @@ async def _agent_request(hub: Hub, conn: agents.AgentConn, msg: dict,
                     "message": f"{kind} failed: {type(e).__name__}: {e}"})
         return
     if kind in ("write", "undo"):
-        # Its edit or proposal is on the tabs: the request is answered.
-        await hub.answered()
+        if conn.run:
+            # Answered when the agent's turn ends, not at its first write.
+            conn.wrote()
+        else:
+            # Its edit or proposal is on the tabs: the request is answered.
+            await hub.answered()
     await send({"t": "ack", "id": req_id, **result})
 
 

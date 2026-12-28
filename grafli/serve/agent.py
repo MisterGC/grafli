@@ -1,6 +1,7 @@
-"""The board's agent: a Claude Code session the presenter already runs.
+"""The board's agent: a session the presenter already runs, or an agent the
+desktop app starts itself (``grafli.serve.launch``).
 
-grafli never starts a session. The session runs ``grafli agent`` as one of
+``grafli serve`` never starts one. A connected session runs ``grafli agent`` as one of
 its MCP servers (``grafli.serve.mcp``, over stdio); when the presenter asks
 it to connect, that bridge opens ``WS /agent`` on the running ``grafli
 serve`` with the run's agent key, which it reads from the run's state file
@@ -25,6 +26,11 @@ requests carries an ``id`` and is answered with ``ack`` or ``error``:
   own last edit on the board taken back, what others changed since staying;
 * ``{"t": "render", "board"}`` → ``{"board", "version", "png", "width",
   "height"}``: the board drawn as a PNG (base64), so the agent sees it.
+
+The bridge of an agent the app started says so in its hello, with ``"run"``
+(the token the app gave it in ``RUN_ENV``): it then acts for the seat that
+agent already holds and never takes one, and requests reach the agent
+through the app instead of the bridge.
 
 ``board`` may be left out: it is then the presenter's board, or the only
 one. The server pushes ``{"t": "request", "board", "text", "from",
@@ -67,6 +73,11 @@ LATE_S = 120
 # What the agent is doing on a request, as far as the server sees it.
 READING = "reading the board"
 RENDERING = "rendering the board"
+WAITING = "waiting for your answer"
+# What grafli's tools are called in the agent: its MCP server's name.
+MCP_NAME = "grafli"
+# How the bridge of an agent the app started learns which run it is.
+RUN_ENV = "GRAFLI_AGENT_RUN"
 
 
 def state_dir() -> Path:
@@ -148,10 +159,19 @@ def local_host(host: str) -> str:
 
 @dataclass(eq=False)
 class AgentConn:
-    """One bridge's connection: how to reach it and how to drop it."""
+    """Who holds the seat: how to reach it and how to drop it.
+
+    The rest is an agent the app started: *run* is the token its bridge
+    names, *only_for* says whose requests it takes, *refuses* why it may not
+    change the board now (None when it may), and *wrote* hears of each
+    change it made."""
     send: Callable[[dict], Awaitable[None]]
     close: Callable[[], Awaitable[None]]
     name: str = ""
+    run: str = ""
+    only_for: Callable[[object], bool] | None = None
+    refuses: Callable[[], str | None] | None = None
+    wrote: Callable[[], None] | None = None
 
 
 @dataclass
@@ -161,6 +181,12 @@ class Seat:
     conn: AgentConn | None = None
     color: str = AGENT_COLOR
     since: float = field(default_factory=time.time)
+    # Whose requests it takes; everyone's when None. To the others there is
+    # no agent.
+    only_for: Callable[[object], bool] | None = None
+
+    def takes_from(self, client) -> bool:
+        return self.only_for is None or self.only_for(client)
 
     @property
     def present(self) -> bool:

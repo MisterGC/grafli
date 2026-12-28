@@ -96,6 +96,8 @@ class Host:
         self._room = None
         self._client = None
         self.board: str | None = None
+        # The agent the app started, if any (``grafli.serve.launch``).
+        self._run_agent = None
 
     # ── Starting and stopping ──
 
@@ -163,10 +165,11 @@ class Host:
         if not self.running:
             self._close_socket()
             return
-        try:
-            self._submit(self._leave()).result(STOP_TIMEOUT_S)
-        except Exception:
-            pass
+        for leaving in (self._end_agent, self._leave):
+            try:
+                self._submit(leaving()).result(STOP_TIMEOUT_S)
+            except Exception:
+                pass
         self._server.should_exit = True
         self._thread.join(STOP_TIMEOUT_S)
         self._close_socket()
@@ -283,6 +286,65 @@ class Host:
         await handler(room, client, send)
         return answers[-1] if answers else {"t": "error",
                                             "message": "no answer"}
+
+    # ── The agent the app starts itself ──
+
+    def start_agent(self, kind_id: str) -> concurrent.futures.Future:
+        """Start the installed agent *kind_id* and give it the seat, in place
+        of one started before. It takes only this app's requests. Answered
+        with ``ack`` once it is ready, or with ``error`` saying why not."""
+        return self._submit(self._start_agent(kind_id))
+
+    async def _start_agent(self, kind_id: str) -> dict:
+        from grafli.serve import launch
+        await self._end_agent()
+        k = launch.kind(kind_id)
+        if k is None:
+            return {"t": "error", "message": f"no agent '{kind_id}'"}
+        run = launch.Launched(
+            k, self.port, self._deliver,
+            only_for=lambda client: client is self._client,
+            unseat=self.hub.unseat_agent, answered=self.hub.answered,
+            doing=self.hub.agent_doing, log=self._log,
+            state_where=self._where)
+        self._run_agent = run
+        try:
+            await run.start()
+        except launch.StartError as e:
+            if self._run_agent is run:
+                self._run_agent = None
+            return {"t": "error", "message": str(e)}
+        if run.ending:
+            return {"t": "error", "message": "stopped"}
+        await self.hub.seat_agent(run.conn)
+        return {"t": "ack", "agent": k.title}
+
+    def stop_agent(self) -> concurrent.futures.Future:
+        """End the agent the app started."""
+        return self._submit(self._end_agent())
+
+    async def _end_agent(self) -> dict:
+        run, self._run_agent = self._run_agent, None
+        if run is not None:
+            await run.stop()
+        return {"t": "ack"}
+
+    def cancel(self) -> concurrent.futures.Future:
+        """Cancel the request the started agent works on now."""
+        async def run():
+            if self._run_agent is None or not await self._run_agent.cancel():
+                return {"t": "error", "message": "nothing to cancel"}
+            return {"t": "ack"}
+        return self._submit(run())
+
+    def answer(self, question: int, allow: bool) -> concurrent.futures.Future:
+        """The user's answer to what the started agent asked."""
+        async def run():
+            if self._run_agent is None \
+                    or not self._run_agent.answer(question, allow):
+                return {"t": "error", "message": "that question is over"}
+            return {"t": "ack"}
+        return self._submit(run())
 
     def select(self, el_id: str | None) -> None:
         """What the app has selected: the agent reads it."""

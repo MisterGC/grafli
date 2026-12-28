@@ -28,8 +28,10 @@ classifiers = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
-# `grafli serve`: the live board in a browser tab.
-serve = ["starlette>=0.37", "uvicorn>=0.30", "websockets>=13"]
+# `grafli serve`: the live board in a browser tab, and the agent the app
+# starts (agent-client-protocol).
+serve = ["starlette>=0.37", "uvicorn>=0.30", "websockets>=13",
+         "agent-client-protocol>=1.2,<2"]
 dev = ["pytest>=8", "pytest-qt>=4", "grafli[serve]"]
 docs = [
     "mkdocs>=1.6",

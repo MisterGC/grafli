@@ -77,7 +77,7 @@ def test_g_a_opens_the_menu_and_the_agent_picked_is_started_and_named(
     item.trigger()
     assert app.agent.chip.text() == "✦ Gemini CLI · starting"
     _wait(lambda: app.agent.chip.text() == "✦ Gemini CLI", what="the name")
-    assert "Gemini CLI is ready" in app.toast()
+    app.toasted("Gemini CLI is ready")
     menu = _menu(app)
     assert menu["Gemini CLI"].isChecked() and not menu["Claude"].isChecked()
     menu["Stop Gemini CLI"].trigger()
@@ -125,7 +125,7 @@ def test_a_sentence_and_a_question_about_an_element_come_back_as_edits(
     assert "plain language → Gemini CLI" in app.agent.line.where.text()
     app.type("add a cache between a and b")
     _wait(lambda: app.agent.marked_ids() == ["cache"], what="the edit")
-    assert "Gemini CLI: +1 box" in app.toast()
+    app.toasted("Gemini CLI: +1 box")
     _wait(lambda: app.agent.working() is None)
     QTest.keyClick(app.view, Qt.Key.Key_U, SHIFT)
     _wait(lambda: app.win.board.box_by_id("cache") is None)
@@ -157,7 +157,7 @@ def test_the_working_line_stays_until_shift_x_cancels(app, installed):
     assert "Cancel the request" in _menu(app)
     QTest.keyClick(app.view, Qt.Key.Key_X, SHIFT)
     _wait(lambda: app.agent.working() is None, what="the end")
-    _wait(lambda: app.toast() == "Cancelled the request")
+    assert app.toasted("Cancelled") == "Cancelled the request"
     assert installed.saw("cancelled")
     QTest.keyClick(app.view, Qt.Key.Key_X, SHIFT)
     assert "works on nothing" in app.toast()
@@ -238,9 +238,9 @@ def test_a_failed_start_is_said_and_what_waited_is_not_sent(app, installed,
     agentline.save_agent("gemini")
     app.colon("add a cache")
     _wait(lambda: app.agent.starting is None)
-    assert app.toast() == ("Gemini CLI needs a login: run gemini once in a "
-                           "terminal and sign in, or set GEMINI_API_KEY · "
-                           "nothing was sent")
+    assert app.toasted("needs a login") == (
+        "Gemini CLI needs a login: run gemini once in a terminal and sign "
+        "in, or set GEMINI_API_KEY · nothing was sent")
     assert app.agent.chip.text() == "✦ no agent connected"
     # Not tried again until it is picked again.
     app.colon()
@@ -252,8 +252,8 @@ def test_an_agent_that_stops_halfway_is_said_and_can_be_picked_again(app):
     _pick(app)
     app.agent.ask("die")
     _wait(lambda: app.agent.running is None, what="the end")
-    assert app.toast().startswith("Gemini CLI stopped (exit code 3): the "
-                                  "model went away, before it finished")
+    app.toasted("Gemini CLI stopped (exit code 3): the model went away, "
+                "before it finished")
     _wait(lambda: app.agent.chip.text() == "✦ Gemini CLI · gone")
     assert app.agent.working() is None
     _pick(app)

@@ -47,8 +47,9 @@ The `dev` extra installs the test dependencies.
 
 ## The live board
 
-`grafli serve`, which shows boards live in a browser tab, needs three more
-packages (Starlette, uvicorn, websockets):
+`grafli serve`, which shows boards live in a browser tab, and the agent you
+ask from the desktop app need four more packages (Starlette, uvicorn,
+websockets, agent-client-protocol):
 
 ```bash
 pip install 'grafli[serve]'

@@ -273,19 +273,27 @@ _APP_GROUPS = (
         key("F1", "This help"),
     )),
     Group("agent", "Your agent", APP,
-          blurb="A Claude Code session you run: : hosts the board, "
-                "/mcp__grafli__connect in the session connects it", keys=(
+          blurb="An installed agent the app starts: pick it with g a. Or a "
+                "Claude Code session you run, with /mcp__grafli__connect",
+          keys=(
+        key("g a", "Pick the agent to start: Gemini CLI, Claude"),
         key(":", "Command line: a grafli line is applied, plain language "
                  "goes to the agent"),
         key("↑ / ↓", "On the command line: the lines sent before"),
         key("Shift+A", "Ask the agent about the selection"),
+        key("Shift+X", "Cancel the request it works on"),
+        key("Ctrl+Enter", "Allow what it asks, once"),
+        key("Shift+Esc", "Don't allow what it asks"),
         key("Enter", "Take the agent's proposal, while one waits"),
         key("x", "Drop the agent's proposal"),
         key("Shift+U", "Undo the agent's last edit; yours stay"),
         gesture("/mcp__grafli__connect",
-                "In the session: connect it; the status bar names it"),
+                "In a Claude Code session: connect that one instead"),
+        gesture("grafli agent", "The board's tools as an MCP server: add it "
+                "to your agent to ask from its own command line"),
         gesture("✦ in the status bar",
-                "Its menu copies the links guests open in a browser tab"),
+                "Names the agent; its menu picks or stops one and copies "
+                "the links guests open in a browser tab"),
     )),
 )
 
@@ -542,22 +550,34 @@ STANDARD_GROUPS: tuple[Group, ...] = (
                 "scheme_menu"),
     )),
     Group("std-agent", "Your agent", APP,
-          blurb="A Claude Code session you run: the agent line hosts the "
-                "board, /mcp__grafli__connect in the session connects it; "
-                "right-click asks about what is under the pointer", keys=(
+          blurb="An installed agent the app starts, or a Claude Code session "
+                "you run. Right-click asks about what is under the pointer. "
+                "To ask from the agent's own command line, add grafli agent "
+                "to it as an MCP server",
+          keys=(
+        gesture("Agent ▸ Choose the agent", "Pick the agent to start: Gemini "
+                "CLI, Claude", "agent_pick"),
         key("Ctrl+L", "Agent line: a grafli line is applied, plain language "
                       "goes to the agent", "agent_line"),
         key("↑ / ↓", "On the agent line: the lines sent before",
             "text:agent_history"),
         key("Ctrl+Shift+L", "Ask the agent about the selection", "agent_ask"),
+        gesture("Agent ▸ Cancel the request", "Cancel what it works on",
+                "agent_cancel"),
+        gesture("Agent ▸ Allow what it asks, once", "It asks before anything "
+                "but work on the board; the question has the button too",
+                "agent_allow"),
+        gesture("Agent ▸ Don't allow what it asks", "Refuse it; the agent "
+                "goes on without", "agent_refuse"),
         gesture("Agent ▸ Take the proposal", "Take the agent's proposal, "
                 "while one waits; right-click has it too", "agent_take"),
         gesture("Agent ▸ Drop the proposal", "Drop it; the board stays as "
                 "it was", "agent_drop"),
         gesture("Agent ▸ Undo the agent's edit", "Its last edit; yours stay",
                 "agent_undo"),
-        gesture("✦ in the status bar", "Its menu hosts the board and copies "
-                "the links guests open in a browser tab", "mouse:agent_chip"),
+        gesture("✦ in the status bar", "Names the agent; its menu picks or "
+                "stops one, hosts the board and copies the links guests open "
+                "in a browser tab", "mouse:agent_chip"),
     )),
 )
 

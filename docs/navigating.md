@@ -396,13 +396,14 @@ ends when `grafli serve` stops.
 ### Connect your agent: a Claude Code session you run
 
 The boards' agent is a Claude Code session you are already running on the
-machine that runs `grafli serve`. grafli never starts a session; without a
-connected one there is no agent.
+machine that runs `grafli serve`. `grafli serve` never starts a session;
+without a connected one there is no agent for its tabs.
 
-The desktop app hosts a board the same way, without `grafli serve`: press
+The desktop app can start an installed agent itself, for what you ask in the
+app. It also hosts a board the way `grafli serve` does: press
 <kbd>:</kbd> in the app (<kbd>Ctrl</kbd>+<kbd>L</kbd> in the standard control
-scheme) and connect the session as below (see
-[In the desktop app](ai.md#in-the-desktop-app-hand-single-changes-to-your-agent)).
+scheme) and connect the session as below. Both are described in
+[In the desktop app](ai.md#in-the-desktop-app-hand-single-changes-to-your-agent).
 
 Once, register grafli's MCP server with Claude Code for every project:
 

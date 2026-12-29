@@ -146,7 +146,7 @@ class Room:
                  poll_s: float = POLL_S,
                  history: dict[str, list[Step]] | None = None,
                  reveal_state: reveal.RevealState | None = None,
-                 agent: Callable[[], dict | None] | None = None,
+                 agent: Callable[[Client], dict | None] | None = None,
                  texts: OrderedDict[int, str] | None = None,
                  proposals: dict[Path, Proposal] | None = None,
                  tell_agent: Callable[[dict], Awaitable[None]] | None = None):
@@ -165,7 +165,7 @@ class Room:
         # What the presenter's leading tab has selected: the agent reads it.
         self.selection: str | None = None
         # The board's agent as the tabs see it (``grafli.serve.agent``).
-        self._agent = agent or (lambda: None)
+        self._agent = agent or (lambda _client: None)
         # Version → its text; kept by the server, so an agent that read a
         # board no tab is on can write against it after the room closed.
         self._texts: OrderedDict[int, str] = (OrderedDict() if texts is None
@@ -363,7 +363,7 @@ class Room:
                 "peers": [{"id": c.id, "name": c.shown_name(), "role": c.role,
                            "color": c.color, "following": c.following}
                           for c in sorted(self.clients, key=lambda c: c.joined)],
-                "agent": self._agent()}
+                "agent": self._agent(client)}
 
     async def send_to(self, client: Client, msg: dict) -> None:
         try:

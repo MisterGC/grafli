@@ -60,9 +60,36 @@ class App:
         self.view = self.win._view
         self.agent = self.win._agent
         self.sessions: list[Session] = []
+        # Every toast the window showed, and how many ``toasted`` is past.
+        self.toasts: list[str] = []
+        self._past = 0
+        show = self.view.toast
+
+        def toast(text, kind="info"):
+            show(text, kind)
+            self.toasts.append(self.view._toast_text)
+        self.view.toast = toast
 
     def toast(self) -> str:
+        """The toast on screen now: only for one shown by the call just
+        made. One that follows an answer may not be up yet, or, after 2.4 s,
+        not any more; ``toasted`` waits for that."""
         return self.view._toast_text
+
+    def toasted(self, text: str) -> str:
+        """Wait for a toast with *text*, later than the last one asked for
+        here, whether or not it is still on screen; the whole toast."""
+        def found():
+            return next((i for i, t in enumerate(self.toasts)
+                         if i >= self._past and text in t), None)
+        try:
+            _wait(lambda: found() is not None)
+        except TimeoutError:
+            raise AssertionError(f"no toast with {text!r}; shown since the "
+                                 f"last: {self.toasts[self._past:]}") from None
+        at = found()
+        self._past = at + 1
+        return self.toasts[at]
 
     def colon(self, text: str | None = None):
         """``:``, then *text* and Enter when given."""
@@ -128,8 +155,7 @@ def test_the_colon_line_hosts_the_board_and_says_no_agent_is_connected(app):
     _wait(lambda: app.agent.board == "b")
     assert "no agent connected" in app.agent.line.where.text()
     app.type("add a cache between api and db")
-    _wait(lambda: "No agent is connected" in app.toast(), what="the answer")
-    assert "nothing was sent" in app.toast()
+    assert "nothing was sent" in app.toasted("No agent is connected")
     # Nothing waits: a session connecting afterwards hears nothing of it.
     session = app.session()
     time.sleep(0.5)
@@ -230,14 +256,14 @@ def test_a_sentence_comes_back_as_an_edit_the_app_marks(app):
     _wait(lambda: app.agent.working(), what="the working line")
     assert app.agent.working() == ("✦ Claude is working on: add a cache "
                                    "between api and db")
-    assert "Asked Claude" in app.toast()
+    app.toasted("Asked Claude")
 
     meta, text = _read(session)
     _write(session, meta["version"],
            text + '@ box cache "Cache" 120,160 120x60\n')
     _wait(lambda: app.agent.marked_ids() == ["cache"], what="the mark")
     assert app.win.board.box_by_id("cache").label == "Cache"
-    assert "Claude: +1 box" in app.toast()
+    app.toasted("Claude: +1 box")
     _wait(lambda: app.agent.working() is None)
 
 
@@ -306,7 +332,7 @@ def test_shift_u_undoes_the_agents_edit_and_leaves_the_apps_own(app):
     saved = parse(app.path.read_text(encoding="utf-8"))
     assert saved.box_by_id("cache") is None
     assert saved.box_by_id("a").label == "Api"
-    assert "Undid Claude's edit" in app.toast()
+    app.toasted("Undid Claude's edit")
 
 
 # ── Guests in a browser tab ──

@@ -140,6 +140,10 @@ ACTIONS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "agent_take": ("Take the proposal", (), ""),
     "agent_drop": ("Drop the proposal", (), ""),
     "agent_undo": ("Undo the agent's edit", (), ""),
+    "agent_pick": ("Choose the agent…", (), ""),
+    "agent_cancel": ("Cancel the request", (), ""),
+    "agent_allow": ("Allow what it asks, once", (), ""),
+    "agent_refuse": ("Don't allow what it asks", (), ""),
     # Help
     "help": ("Help", ("F1",), ""),
     "at_a_glance": ("grafli at a glance", (), ""),
@@ -174,8 +178,9 @@ MENUS: tuple[tuple[str, tuple], ...] = (
     ("Tours", ("bookmark", "bookmark_viewport", "record_flow", "auto_flow",
                "tours_through", "edit_flows", "-", "present", "play_mode",
                "play_transition")),
-    ("Agent", ("agent_line", "agent_ask", "-", "agent_take", "agent_drop",
-               "-", "agent_undo")),
+    ("Agent", ("agent_pick", "-", "agent_line", "agent_ask", "agent_cancel",
+               "-", "agent_allow", "agent_refuse", "-", "agent_take",
+               "agent_drop", "-", "agent_undo")),
     ("Help", ("help", "at_a_glance", "-",
               ("sub", "scheme_menu", "Control scheme"))),
 )

@@ -118,6 +118,10 @@ Requirements: Python 3.12+, PySide6 (Qt 6.7+).
   so. Its edits glow with its name and undo per
   author; a change of more than 5 elements waits as a proposal the presenter
   takes with <kbd>Enter</kbd> or drops with <kbd>x</kbd>.
+- Ask an agent from the app — pick Gemini CLI or Claude, type a sentence
+  after `:` or ask about an element, and the edit lands on the open board. It
+  asks you before it does anything but work on the board. See
+  [Pair grafli with your AI](https://grafli.mistergc.dev/ai/).
 - Bookmarks & flows — save labeled viewpoints (semantic anchors, not pixel
   coords) and string them into guided tours: step through, auto-play, present
   fullscreen (<kbd>F5</kbd>), or export a slide PDF (`grafli export … --flow`).

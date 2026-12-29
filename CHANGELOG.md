@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Ask an installed agent from the desktop app.** Pick Gemini CLI or Claude
+  with `g a`, on the Agent menu or under ✦ in the status bar: the app starts
+  it, names it, and sends it what you type after `:` or ask about an element.
+  No Claude Code session with a special flag is needed. Its edits land on the
+  open board as before, marked and undoable, a big one as a proposal. The app
+  shows it working until it is finished, and `Shift+X` cancels the request.
+  It works the board with grafli's tools only; before it reads a file or the
+  web the app shows you the question, and commands and file writes are not
+  offered to it. An agent that does not start, needs a login or stops halfway
+  is reported, and none is left running when the app closes. Claude needs an
+  Anthropic API key or Console login. The agent is started over the Agent
+  Client Protocol and needs the `serve` extra. Connecting a Claude Code
+  session you run stays possible, and `grafli agent` can be added to any
+  agent as a plain MCP server to ask from its own command line.
+  ([#357](https://github.com/MisterGC/grafli/issues/357))
 - **A standard control scheme beside the vim keys.** The desktop app can be
   driven with a menu bar, a toolbar, a right-click menu for whatever is
   under the pointer, and the shortcuts other apps use: Ctrl/⌘+C, X and V,

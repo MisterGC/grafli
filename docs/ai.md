@@ -110,15 +110,108 @@ grafli, so it matches the format the board is read in.
 
 ## In the desktop app: hand single changes to your agent
 
-You can build a board with the app's own keys and hand single changes to a
-Claude Code session, the way a present link's tab of `grafli serve` does —
-on your own, or while an audience follows the board in a browser tab. The
-app hosts what `grafli serve` hosts, so you do not start `grafli serve`
-yourself. It needs the same extra: `pip install 'grafli[serve]'`; without
-it, the app says what is missing and the `:` line still applies grafli
-lines.
+You can build a board with the app's own keys and hand single changes to an
+agent — on your own, or while an audience follows the board in a browser
+tab. The app starts the agent you have installed and sends it what you ask;
+its edits come back on the open board. This needs the extra
+`pip install 'grafli[serve]'`; without it, the app says what is missing and
+the `:` line still applies grafli lines.
 
-**Connect a session.**
+**Pick an agent.** Open a saved board and press <kbd>g</kbd> <kbd>a</kbd>,
+or click **✦** in the status bar, and pick one. The status bar names it —
+**✦ Gemini CLI** — once it is ready. An agent that is not installed says
+what to install:
+
+| Agent | Install | Log in |
+|-------|---------|--------|
+| Gemini CLI | `npm install -g @google/gemini-cli` | run `gemini` once and sign in, or set `GEMINI_API_KEY` |
+| Claude | `npm install -g @agentclientprotocol/claude-agent-acp` | set `ANTHROPIC_API_KEY`, or run `claude auth login --console` |
+
+grafli starts Claude with an Anthropic API key or Console login only, not
+with a claude.ai plan (Pro, Max, Team). With a plan, ask from Claude Code's
+own command line, or connect a session you run; both are below. The app uses
+your installed `claude` when it finds one.
+
+The app remembers the agent you picked last and starts it when you next
+press <kbd>:</kbd> or ask about an element. The menu under **✦** stops it;
+"Stop hosting" and quitting the app do too, and end everything it started.
+
+**Ask.**
+
+- <kbd>:</kbd> opens the command line along the bottom of the canvas. A
+  grafli line — one that starts with `@`, or reads like one without it, such
+  as `box cache "Cache"` — is applied to the board at once: a box without a
+  place goes below the selection, else in the middle of the view, and
+  <kbd>u</kbd> undoes it. Anything else is plain language for the agent:
+  "add a cache between api and db". The right end of the line says where
+  your text goes; <kbd>↑</kbd> and <kbd>↓</kbd> bring back what you sent
+  before.
+- <kbd>Shift</kbd>+<kbd>A</kbd> asks about the selected element: the line
+  opens as "✦ ask Gemini CLI about 'Payments':", and the agent hears which
+  element the request is about.
+
+**While it works,** a line at the top of the canvas says "✦ Gemini CLI is
+working on: add a cache between api and db", until it is finished.
+<kbd>Shift</kbd>+<kbd>X</kbd> cancels the request: nothing the agent sends
+after that reaches the board, and what it changed before stays, to undo. An
+agent that does not stop within 10 seconds is ended. When it answers in
+words instead of an edit, they stand at the top until you close them
+(<kbd>Esc</kbd>).
+
+**What it may do.** The agent works the board with grafli's own tools. Before
+it reads a file, searches or opens a web page, the app shows you what it
+wants to do and waits: <kbd>Ctrl</kbd>+<kbd>Enter</kbd> allows it once,
+<kbd>Shift</kbd>+<kbd>Esc</kbd> refuses, and the question has a button for
+each. Running commands, writing files, and your other MCP servers are not
+offered to it at all. It runs in an empty folder of grafli's, not in the
+board's, and takes only what you ask in the app: a guest's request from a
+browser tab never reaches it.
+
+**When something goes wrong,** the app says what: the agent did not start,
+needs a login, or stopped halfway through a request. Pick it again once that
+is settled.
+
+**What you see.** When its edit lands, the app shows it at once: what it
+added or changed glows in purple for a few seconds, tagged "✦ Gemini CLI ·
+Shift+U undo", and a toast says what it did ("Gemini CLI: +1 box").
+
+| Key | Does |
+|-----|------|
+| <kbd>g</kbd> <kbd>a</kbd> | Pick the agent to start |
+| <kbd>Shift</kbd>+<kbd>X</kbd> | Cancel the request it works on |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Allow what it asks, once |
+| <kbd>Shift</kbd>+<kbd>Esc</kbd> | Don't allow what it asks |
+| <kbd>Shift</kbd>+<kbd>U</kbd> | Undo the agent's last edit; your own edits since stay |
+| <kbd>Enter</kbd> | Take the agent's proposal, while one waits |
+| <kbd>x</kbd> | Drop the proposal; the board stays as it was |
+
+A change of more than 5 elements waits as the agent's **proposal**: a
+purple banner — "✦ Gemini CLI proposes 7 changes · split Payments" — and
+dashed outlines where it would add or change something, with what it
+removes struck through. The view moves to it when it is out of sight. While
+it waits, <kbd>Enter</kbd> and <kbd>x</kbd> act on it rather than on the
+selection.
+
+### Ask from the agent's own command line
+
+`grafli agent` is a plain MCP server, so an agent you already use in a
+terminal can work on the board you have open. Register it once:
+
+```bash
+claude mcp add -s user grafli -- grafli agent
+gemini mcp add -s user grafli grafli agent
+```
+
+With the board open in the app, press <kbd>:</kbd> (or **Host this board**
+under **✦**), then ask in the agent's command line: "connect to grafli and
+add a cache between api and db". Its edits land on the board as above. No
+special flag is needed, because you ask in the agent and not in the app.
+
+### Or connect a Claude Code session you run
+
+A Claude Code session that is already running can also take what you ask in
+the app and what guests ask in a browser tab. It takes the place of an agent
+the app started.
 
 1. Once, register grafli's MCP server with Claude Code:
    `claude mcp add -s user grafli -- grafli agent`.
@@ -135,44 +228,14 @@ lines.
    agent by name in purple — **✦ Claude** — and **✦ Claude · gone** when
    its session drops.
 
-With no session connected, the status bar says **✦ no agent connected**,
+With no agent connected, the status bar says **✦ no agent connected**,
 the `:` line says "plain language: no agent connected", and a request is
 answered with "No agent is connected, so nothing was sent". Nothing waits:
-a session that connects later hears only what you ask from then on.
+a session that connects later hears only what you ask from then on. The app
+cannot cancel a session's request or answer its questions: those stay in the
+session's own window.
 
-**Ask.**
-
-- <kbd>:</kbd> opens the command line along the bottom of the canvas. A
-  grafli line — one that starts with `@`, or reads like one without it, such
-  as `box cache "Cache"` — is applied to the board at once: a box without a
-  place goes below the selection, else in the middle of the view, and
-  <kbd>u</kbd> undoes it. Anything else is plain language for the agent:
-  "add a cache between api and db". The right end of the line says where
-  your text goes; <kbd>↑</kbd> and <kbd>↓</kbd> bring back what you sent
-  before.
-- <kbd>Shift</kbd>+<kbd>A</kbd> asks about the selected element: the line
-  opens as "✦ ask Claude about 'Payments':", and the session hears which
-  element the request is about.
-
-**What you see.** While the agent works on a request, a line at the top of
-the canvas says "✦ Claude is working on: add a cache between api and db",
-with "reading the board" or "rendering the board" as the session does it.
-When its edit lands, the app shows it at once: what it added or changed
-glows in purple for a few seconds, tagged "✦ Claude · Shift+U undo", and a
-toast says what it did ("Claude: +1 box").
-
-| Key | Does |
-|-----|------|
-| <kbd>Shift</kbd>+<kbd>U</kbd> | Undo the agent's last edit; your own edits since stay |
-| <kbd>Enter</kbd> | Take the agent's proposal, while one waits |
-| <kbd>x</kbd> | Drop the proposal; the board stays as it was |
-
-A change of more than 5 elements waits as the agent's **proposal**: a
-purple banner — "✦ Claude proposes 7 changes · split Payments" — and
-dashed outlines where it would add or change something, with what it
-removes struck through. The view moves to it when it is out of sight. While
-it waits, <kbd>Enter</kbd> and <kbd>x</kbd> act on it rather than on the
-selection.
+### Guests, and the standard controls
 
 **Guests.** The agent's menu in the status bar copies the board's **edit**
 and **watch** links. A guest who opens one in a browser tab sees the same
@@ -188,8 +251,11 @@ menu, and none is a single letter:
 
 | Vim keys | Standard controls |
 |----------|-------------------|
+| <kbd>g</kbd> <kbd>a</kbd> | **Agent ▸ Choose the agent…** |
 | <kbd>:</kbd> | <kbd>Ctrl</kbd>+<kbd>L</kbd> or **Agent ▸ Agent line…** |
 | <kbd>Shift</kbd>+<kbd>A</kbd> | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>, **Agent ▸ Ask about the selection…**, or **Ask the agent about this…** in the right-click menu |
+| <kbd>Shift</kbd>+<kbd>X</kbd> | **Agent ▸ Cancel the request** |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Esc</kbd> on a question | the question's buttons, or **Agent ▸ Allow what it asks, once** / **Don't allow what it asks** |
 | <kbd>Enter</kbd> / <kbd>x</kbd> on a proposal | **Agent ▸ Take the proposal** / **Drop the proposal**, also first in the right-click menu while it waits |
 | <kbd>Shift</kbd>+<kbd>U</kbd> | **Agent ▸ Undo the agent's edit** |
 | <kbd>u</kbd> after a grafli line | <kbd>Ctrl</kbd>+<kbd>Z</kbd> |

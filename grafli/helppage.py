@@ -532,6 +532,11 @@ def render_page(scheme: str = VIM) -> str:
             "Draw a board with the keyboard, let your Claude Code session "
             "draw on it\nwith you, at your desk or live in a meeting, and "
             "find every key by the mode\nit works in.")
+    pick = ("pick it with <b>Agent ▸ Choose the agent…</b>" if standard else
+            "pick it with "
+            + keys_html(next(k for g in keymap.groups(keymap.APP)
+                             for k in g.keys if k.keys == "g a")))
+    line = "<b>Agent ▸ Agent line…</b>" if standard else _kbd(":")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -559,9 +564,11 @@ and every key by mode.">
 </section>
 <section id="agent">
 <h2>Two ways to work with your agent</h2>
-<p class="lede">The agent is a Claude Code session you already run. grafli
-never starts one: at your desk the session edits the file, in a meeting you
-connect it to the board.</p>
+<p class="lede">The desktop app can start an agent you have installed, such as
+Gemini CLI or Claude: {pick}, and ask with \
+{line}. Or work with a Claude Code session you already
+run: at your desk the session edits the file, in a meeting you connect it to
+the board.</p>
 <div class="ways">
 {_desk(scheme)}
 {_meeting()}

@@ -87,11 +87,12 @@ does not record which scheme wrote it.
 
 ## Your agent
 
-A Claude Code session you run can take single changes from the app, as the
-browser tab of `grafli serve` does: connect it once as
+The app starts an agent you have installed and hands it single changes;
 [In the desktop app](ai.md#in-the-desktop-app-hand-single-changes-to-your-agent)
-says. Then, on a saved board:
+says what to install and what the agent may do. On a saved board:
 
+- **Agent ▸ Choose the agent…** opens the menu under **✦** in the status
+  bar, where you pick the agent to start.
 - <kbd>Ctrl</kbd>+<kbd>L</kbd> or **Agent ▸ Agent line…** opens the agent
   line along the bottom of the canvas, and hosts the board the first time.
   A grafli line such as `@ box cache "Cache"` is applied at once, and
@@ -101,13 +102,17 @@ says. Then, on a saved board:
 - <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> or **Agent ▸ Ask about the
   selection…** asks about the selected element; **Right-click ▸ Ask the
   agent about this…** asks about the element under the pointer.
+- **Agent ▸ Cancel the request** cancels what the agent works on.
+- Before it does anything but work on the board, the agent asks. The
+  question stands at the top with a button for each answer; **Agent ▸ Allow
+  what it asks, once** and **Agent ▸ Don't allow what it asks** do the same.
 - A change of more than 5 elements waits as the agent's proposal: **Agent ▸
   Take the proposal** or **Agent ▸ Drop the proposal**, which a right-click
   anywhere also offers first while it waits.
 - **Agent ▸ Undo the agent's edit** takes back its last edit; your own edits
   since stay.
-- **✦** in the status bar names the connected agent; its menu hosts the
-  board and copies the links guests open in a browser tab.
+- **✦** in the status bar names the agent; its menu picks or stops one,
+  hosts the board and copies the links guests open in a browser tab.
 
 ## Every control
 
@@ -301,17 +306,21 @@ of its own that checks what it does.
 
 ### Your agent
 
-*A Claude Code session you run: the agent line hosts the board, /mcp__grafli__connect in the session connects it; right-click asks about what is under the pointer.*
+*An installed agent the app starts, or a Claude Code session you run. Right-click asks about what is under the pointer. To ask from the agent's own command line, add grafli agent to it as an MCP server.*
 
 | Control | What it does |
 |---|---|
+| **Agent ▸ Choose the agent** | Pick the agent to start: Gemini CLI, Claude |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Agent line: a grafli line is applied, plain language goes to the agent |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | On the agent line: the lines sent before |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Ask the agent about the selection |
+| **Agent ▸ Cancel the request** | Cancel what it works on |
+| **Agent ▸ Allow what it asks, once** | It asks before anything but work on the board; the question has the button too |
+| **Agent ▸ Don't allow what it asks** | Refuse it; the agent goes on without |
 | **Agent ▸ Take the proposal** | Take the agent's proposal, while one waits; right-click has it too |
 | **Agent ▸ Drop the proposal** | Drop it; the board stays as it was |
 | **Agent ▸ Undo the agent's edit** | Its last edit; yours stay |
-| ✦ in the status bar | Its menu hosts the board and copies the links guests open in a browser tab |
+| ✦ in the status bar | Names the agent; its menu picks or stops one, hosts the board and copies the links guests open in a browser tab |
 
 <!-- standard-controls:end -->
 

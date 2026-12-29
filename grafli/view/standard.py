@@ -334,6 +334,10 @@ class StandardMixin:
             "agent_take": w("take_agent_proposal"),
             "agent_drop": w("drop_agent_proposal"),
             "agent_undo": w("undo_agent_edit"),
+            "agent_pick": w("choose_agent"),
+            "agent_cancel": w("cancel_agent_request"),
+            "agent_allow": w("allow_agent_question"),
+            "agent_refuse": w("refuse_agent_question"),
         }
 
     # ── Keys ──

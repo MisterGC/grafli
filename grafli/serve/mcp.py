@@ -1,9 +1,9 @@
-"""``grafli agent``: the MCP server through which a Claude Code session the
-presenter already runs becomes the board's agent.
+"""``grafli agent``: the MCP server through which an agent works on the
+board: a Claude Code session the presenter already runs, or one the desktop
+app started.
 
 Claude Code starts this process itself, as one of the session's MCP servers
-over stdio (``claude mcp add -s user grafli -- grafli agent``); grafli
-never starts a Claude Code session. The process does nothing until the
+over stdio (``claude mcp add -s user grafli -- grafli agent``). The process does nothing until the
 presenter asks the session to connect (``/mcp__grafli__connect``, or the
 ``connect`` tool): then it reads the running ``grafli serve``'s state file
 and opens ``WS /agent`` with that run's agent key (``grafli.serve.agent``).
@@ -25,6 +25,12 @@ of its ``references/`` files), so nothing needs to be installed in the
 session. The server's instructions, sent on ``initialize``, and the reply
 to ``connect`` both point the session at it before its first write.
 
+In any MCP client the same server gives a session the board's tools: the
+session is asked from its own command line, connects with ``connect`` and
+edits the board. An agent the desktop app started (``grafli.serve.launch``)
+runs this server too, with ``GRAFLI_AGENT_RUN`` set: it then connects by
+itself, acts for the seat that agent holds, and offers no ``connect``.
+
 The JSON-RPC here is the small part of MCP a stdio server needs:
 ``initialize``, ``ping``, ``tools/list``, ``tools/call``, ``prompts/list``
 and ``prompts/get``; one JSON message per line. It answers with protocol
@@ -45,7 +51,7 @@ from typing import Any
 from grafli import skills
 from grafli.serve import agent as agents
 
-SERVER_NAME = "grafli"
+SERVER_NAME = agents.MCP_NAME
 # Newest first; a client asking for another revision gets the first.
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 CONNECT_TIMEOUT_S = 10
@@ -74,6 +80,19 @@ write a board, read how to author one well with `authoring_guide`: the \
 grafli skill's guidance (relations first, encodings, kinds, layout), which \
 needs nothing installed in this session; skip it when the grafli skill is \
 already loaded here."""
+
+# The same for an agent the app started: there is nothing to connect, and
+# requests come as its prompts.
+RUN_INSTRUCTIONS = """\
+grafli: you are the agent of a live grafli board, open in the grafli desktop \
+app. Read the board with `read_board` (its text, version, what the user \
+selected and their view), change it with `write_board` (the whole text, \
+against the version you read; others' changes since are merged in), and look \
+at it with `render_board`. Your edit lands at once and glows on the board \
+with your name; one that changes more than 5 elements waits as a proposal \
+the user takes or drops, so say in `about` what it does. `undo_board` takes \
+back your last edit. Before you write a board, read how to author one well \
+with `authoring_guide`."""
 
 GUIDE_TOOL = "authoring_guide"
 
@@ -151,6 +170,9 @@ TOOLS = [
                                       "core"}}}},
 ]
 
+# What an agent the app started has no use for: it is connected.
+_CONNECT_TOOLS = ("connect", "disconnect")
+
 PROMPTS = [
     {"name": "connect",
      "description": "Make this session the agent of the boards on the "
@@ -168,9 +190,11 @@ class Bridge:
     """This session's link to a ``grafli serve`` run, and the JSON-RPC it
     speaks to Claude Code."""
 
-    def __init__(self, write, port: int | None = None):
+    def __init__(self, write, port: int | None = None, run: str = ""):
         self.write = write            # write(dict): one message to Claude Code
         self.port = port
+        self.run = run                # the app's run this bridge acts for
+        self._connecting = asyncio.Lock()
         self.ws = None
         self.name = ""
         self.where = ""
@@ -200,8 +224,10 @@ class Bridge:
         try:
             ws = await asyncio.wait_for(
                 websockets.connect(url, max_size=None), CONNECT_TIMEOUT_S)
-            await ws.send(json.dumps({"t": "hello", "key": state["key"],
-                                      "name": name}))
+            hello = {"t": "hello", "key": state["key"], "name": name}
+            if self.run:
+                hello["run"] = self.run
+            await ws.send(json.dumps(hello))
             welcome = json.loads(await asyncio.wait_for(ws.recv(),
                                                         CONNECT_TIMEOUT_S))
         except Exception as e:
@@ -260,6 +286,10 @@ class Bridge:
 
     async def ask(self, msg: dict) -> dict:
         """Send one request to grafli serve; its ack, or raises."""
+        if self.run:
+            async with self._connecting:
+                if self.ws is None:
+                    await self.connect()
         if self.ws is None:
             raise NotConnected(self._not_connected())
         req_id = self._next
@@ -319,12 +349,14 @@ class Bridge:
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
-                result = {"tools": TOOLS}
+                result = {"tools": [
+                    t for t in TOOLS
+                    if not (self.run and t["name"] in _CONNECT_TOOLS)]}
             elif method == "tools/call":
                 result = await self._call(params.get("name"),
                                           params.get("arguments") or {})
             elif method == "prompts/list":
-                result = {"prompts": PROMPTS}
+                result = {"prompts": [] if self.run else PROMPTS}
             elif method == "prompts/get":
                 result = self._prompt(params.get("name"),
                                       params.get("arguments") or {})
@@ -334,11 +366,15 @@ class Bridge:
             return _error(req_id, -32602, str(e))
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
-    @staticmethod
-    def _initialize(params: dict) -> dict:
+    def _initialize(self, params: dict) -> dict:
         from grafli import __version__
         asked = params.get("protocolVersion")
         version = asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
+        if self.run:
+            return {"protocolVersion": version, "capabilities": {"tools": {}},
+                    "serverInfo": {"name": SERVER_NAME,
+                                   "version": __version__},
+                    "instructions": RUN_INSTRUCTIONS}
         return {"protocolVersion": version,
                 "capabilities": {"tools": {}, "prompts": {},
                                  "experimental": {"claude/channel": {}}},
@@ -361,6 +397,8 @@ class Bridge:
                             "from the board."}}]}
 
     async def _call(self, name, args: dict) -> dict:
+        if self.run and name in _CONNECT_TOOLS:
+            return _text(f"no tool {name}", error=True)
         try:
             if name == "connect":
                 port = args.get("port")
@@ -496,7 +534,7 @@ async def serve_stdio(port: int | None = None, stdin=None, stdout=None) -> int:
                      + b"\n")
         stdout.flush()
 
-    bridge = Bridge(write, port)
+    bridge = Bridge(write, port, os.environ.get(agents.RUN_ENV, ""))
     tasks: set[asyncio.Task] = set()
 
     async def answer(msg: dict) -> None:
